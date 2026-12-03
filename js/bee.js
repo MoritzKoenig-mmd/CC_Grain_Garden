@@ -19,7 +19,6 @@ const PERK_S = 0.08; // how quickly it grows over something pressable (s)
 const WANDER_S = 0.45; // touch: how softly it follows its wandering path (s)
 const WANDER_SPEED = 1; // touch: how quickly it goes round that path (1: a loop takes ~20 s)
 const BOB = 5; // touch: how far it bobs up and down as it flies (px)
-const TURN_S = 0.12; // touch: how long it takes to turn round (s)
 const FACE_SCROLL_MS = 700; // touch: after a scroll, it keeps facing that way this long
 const TILT = 0.0006; // touch: how much it leans into climbs and dips (rad per px/s)
 
@@ -61,7 +60,6 @@ export class Bee {
     this.touch = matchMedia('(hover: none)').matches;
     // touch: where on its wandering path it starts, so no two bees fly in step
     this.seed = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
-    this.turn = 1; // touch: facing, eased (it turns over rather than flipping)
     this.scrollFacing = 0; // touch: the way the garden's being scrolled, lately
     this.scrollUntil = 0;
 
@@ -253,13 +251,12 @@ export class Bee {
     this.vel = { x: vx, y: vy };
     if (now < this.scrollUntil) this.facing = this.scrollFacing;
     else if (Math.abs(this.vel.x) > TURN_SPEED * 0.3) this.facing = Math.sign(this.vel.x);
-    this.turn = ease(this.turn, this.facing, TURN_S, dt);
     this.perk = 1;
 
     // it bobs as it flies, and leans into its climbs and dips
     const bob = this.still ? 0 : Math.sin(now / 300) * BOB + Math.sin(now / 137) * BOB * 0.25;
     const tilt = Math.max(-0.3, Math.min(0.3, this.vel.y * TILT)) * this.facing;
     this.el.style.transform =
-      `translate(${x}px, ${y + bob}px) translate(-50%, -50%) rotate(${tilt}rad) scale(${this.turn}, 1)`;
+      `translate(${x}px, ${y + bob}px) translate(-50%, -50%) rotate(${tilt}rad) scale(${this.facing}, 1)`;
   }
 }
