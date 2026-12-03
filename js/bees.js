@@ -1,5 +1,6 @@
 // Everyone else's bees. Each garden tells the room where its own bee is (as a
-// share of its screen, so it lands on the same spot of a garden of any size)
+// share of its screen, so it lands on the same spot of a garden of any size;
+// in the garden, which scrolls, as a share of the whole garden)
 // and which place it's in; the bees of people in the same place fly here too.
 // Positions go through playhtml presence, which nobody stores and which goes
 // when its owner does. It takes about 20 writes a second at most, so a bee is
@@ -56,11 +57,27 @@ export class OtherBees {
     const msg = { p: place };
     // (a finger has no bee, but can still carry a flower)
     if (bee.at && bee.el.classList.contains('shown')) {
-      Object.assign(msg, { x: r(bee.at.x / window.innerWidth), y: r(bee.at.y / window.innerHeight), f: bee.facing });
+      const { x, y } = this.#share(place, bee.at);
+      Object.assign(msg, { x: r(x), y: r(y), f: bee.facing });
     }
     const d = this.garden.dragging;
     if (d && place === 'garden') msg.d = { id: d.id, nx: r(d.nx), ny: r(d.ny) };
     return 'x' in msg || msg.d ? msg : null;
+  }
+
+  // Screen px ↔ shares of the place: the gate and the tree are one screen,
+  // the garden is wider than that and scrolled.
+  #share(place, { x, y }) {
+    const g = this.garden;
+    if (place === 'garden') return { x: (x + g.view) / g.w, y: y / g.h };
+    return { x: x / window.innerWidth, y: y / window.innerHeight };
+  }
+
+  // (in the garden's own px, so a bee doesn't lag behind as the garden scrolls)
+  #px(place, { x, y }) {
+    const g = this.garden;
+    if (place === 'garden') return { x: x * g.w, y: y * g.h };
+    return { x: x * window.innerWidth, y: y * window.innerHeight };
   }
 
   #send(value, now = false) {
@@ -144,8 +161,6 @@ export class OtherBees {
     this.#send(this.#mine());
 
     const here = this.where();
-    const w = window.innerWidth;
-    const h = window.innerHeight;
     for (const o of this.others.values()) {
       const show = !!o.target && MEETING.has(here) && o.place === here;
       o.el.classList.toggle('shown', show);
@@ -153,7 +168,7 @@ export class OtherBees {
         o.at = null; // when it's back, it appears where it is rather than flying in from afar
         continue;
       }
-      const spot = { x: o.target.x * w, y: o.target.y * h };
+      const spot = this.#px(here, o.target);
       if (!o.at) {
         o.at = spot;
         o.vel = { x: 0, y: 0 };
@@ -163,7 +178,10 @@ export class OtherBees {
         o.at = { x, y };
         o.vel = { x: vx, y: vy };
       }
-      o.el.style.transform = `translate(${o.at.x}px, ${o.at.y}px) translate(-50%, -50%) scale(${o.facing}, 1)`;
+      // where it is in the garden: over a part that's scrolled out of sight
+      // (on a phone), it's off screen
+      const sx = o.at.x - (here === 'garden' ? this.garden.view : 0);
+      o.el.style.transform = `translate(${sx}px, ${o.at.y}px) translate(-50%, -50%) scale(${o.facing}, 1)`;
     }
   }
 }

@@ -21,7 +21,10 @@ class Place {
     this.focused = false;
     this.rect = null;
     button.addEventListener('click', () => go());
-    button.addEventListener('focus', () => (this.focused = button.matches(':focus-visible')));
+    button.addEventListener('focus', () => {
+      this.focused = button.matches(':focus-visible');
+      this.onFocus?.(this); // the garden scrolls it into view
+    });
     button.addEventListener('blur', () => (this.focused = false));
     this.ready = this.load();
   }
@@ -32,12 +35,14 @@ class Place {
   }
 
   // The keyboard's button sits over what it's for (the part on screen), so a
-  // screen reader's outline lands in the right place too.
-  placeButton() {
+  // screen reader's outline lands in the right place too. The rect is in the
+  // garden's own px; `view` is how far the garden is scrolled.
+  placeButton(view = 0) {
     const r = this.rect;
-    const x0 = Math.max(0, r.x);
-    const x1 = Math.min(window.innerWidth, r.x + r.w);
-    Object.assign(this.button.style, { left: `${x0}px`, top: `${r.y}px`, width: `${x1 - x0}px`, height: `${r.h}px` });
+    if (!r) return;
+    const x0 = Math.max(0, r.x - view);
+    const x1 = Math.min(window.innerWidth, r.x + r.w - view);
+    Object.assign(this.button.style, { left: `${x0}px`, top: `${r.y}px`, width: `${Math.max(0, x1 - x0)}px`, height: `${r.h}px` });
   }
 }
 
@@ -69,7 +74,6 @@ export class TreePlace extends Place {
     this.s = s;
     this.at = { x: Math.round(w - pw * SHOWN), y: Math.round(ground - FOOT * s) };
     this.rect = { x: this.at.x, y: this.at.y, w: pw, h: ph };
-    this.placeButton();
   }
 
   // The tree stands still. Wanting to go there gives its swing a push; let
@@ -127,7 +131,6 @@ export class GatePlace extends Place {
     // pressable from the gate's hinge to the far post
     this.rect = { x: hinge - 6 * s, y: this.at.y, w: (this.drawing.w - HINGE + 6) * s, h: (GROUND + 8) * s };
     this.foot = { x: Math.round(this.at.x + (left + (GAP[0] + GAP[1]) / 2) * s), y: ground };
-    this.placeButton();
   }
 
   // Wanted, the little sprout comes up in the gap, as it does at the big gate.

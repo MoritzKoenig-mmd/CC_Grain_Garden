@@ -176,6 +176,51 @@ body:has(#studio:not([hidden])) .dock,
 body:has(#album:not([hidden])) .dock { visibility: hidden; }
 
 
+/* "swipe →": the garden goes on to the right (js/hint.js). A sprayed word
+   and the leafy arrow from the gate, turned to point the way, nudging. */
+.scroll-hint {
+  position: fixed;
+  right: max(10px, env(safe-area-inset-right));
+  top: 40%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+.scroll-hint.on { opacity: 1; }
+.hint-word {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ink);
+  filter: url(#spray);
+}
+html[data-dark="true"] .hint-word { color: #f0ecff; }
+/* the arrow is drawn pointing up: 59 × 164, here a bit smaller, on its side */
+.hint-arrow {
+  position: relative;
+  width: 96px;
+  height: 36px;
+  animation: hint-nudge 1.4s ease-in-out infinite;
+}
+.hint-arrow img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 35px;
+  height: 96px;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+@keyframes hint-nudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(10px); }
+}
+@media (prefers-reduced-motion: reduce) { .hint-arrow { animation: none; } }
+body:has(#studio:not([hidden])) .scroll-hint,
+body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
+
 /* the album word hops when a flower has flown into it */
 #album-open.bump { animation: bump 700ms cubic-bezier(.3,1.6,.5,1) 80ms both; }
 @keyframes bump {

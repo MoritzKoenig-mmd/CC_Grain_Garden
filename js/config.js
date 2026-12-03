@@ -32,6 +32,13 @@ export const DETAIL = ART / BASE;
 // times finer than the gate's and the tree's.
 export const artScale = (w, h) => 1.9 * Math.min(1.3, Math.max(0.5, Math.min(h / 850, w / 900)));
 
+// The garden's shape, width over height, the same on every screen so that it
+// looks the same everywhere: it is always as tall as the screen and this many
+// times as wide. A screen narrower than that (a phone) shows a slice of it and
+// scrolls sideways; a wider one gets a wider garden rather than empty sides.
+// (1168 × 843: the desktop garden in the Figma file.)
+export const WORLD_ASPECT = 1168 / 843;
+
 // Width of the "drying" edge in front of the erosion (0..1 of the noise range).
 export const DRY_BAND = 0.08;
 
