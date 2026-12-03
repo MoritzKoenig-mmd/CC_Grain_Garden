@@ -4,6 +4,7 @@ import { Studio } from './studio.js';
 import { DevPanel } from './dev.js';
 import { Bee } from './bee.js';
 import { OtherBees } from './bees.js';
+import { ScrollHint } from './hint.js';
 import { Album } from './album.js';
 import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
@@ -280,6 +281,9 @@ window.addEventListener('pagehide', save);
 // straight into the studio and /#album into the album, both in the garden.
 
 const dock = document.querySelector('.dock');
+// the garden goes on to the right, on a narrow screen: said once, on the way in
+const hint = new ScrollHint(document.getElementById('scroll-hint'), garden);
+garden.onScroll = () => hint.scrolled();
 const ways = document.querySelector('.places');
 
 const intro = new Intro(document.getElementById('intro'), { onEnter: () => go('garden') });
@@ -313,6 +317,7 @@ function go(place, { remember = true } = {}) {
     else scene.hide();
   }
   settle();
+  if (place === 'garden') hint.show(1600); // once the gate has withered away
   // back in the garden by keyboard: carry on from the way you went out
   if (place === 'garden') ({ tree: toTree, gate: toGate })[from]?.button.focus({ preventScroll: true });
 }
@@ -327,6 +332,7 @@ for (const [name, scene] of Object.entries(scenes)) {
 if (location.hash === '#draw') studio.open(null);
 else if (location.hash === '#album') album.open();
 settle();
+if (here === 'garden') hint.show(800);
 
 // handy for poking at the garden from the console
 window.__garden = garden;
