@@ -20,6 +20,7 @@ const WANDER_S = 0.45; // touch: how softly it follows its wandering path (s)
 const WANDER_SPEED = 1; // touch: how quickly it goes round that path (1: a loop takes ~20 s)
 const BOB = 5; // touch: how far it bobs up and down as it flies (px)
 const TURN_S = 0.12; // touch: how long it takes to turn round (s)
+const FACE_SCROLL_MS = 700; // touch: after a scroll, it keeps facing that way this long
 const TILT = 0.0006; // touch: how much it leans into climbs and dips (rad per px/s)
 
 // A critically damped spring (the usual "smooth damp"): eases in and out with
@@ -61,6 +62,8 @@ export class Bee {
     // touch: where on its wandering path it starts, so no two bees fly in step
     this.seed = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
     this.turn = 1; // touch: facing, eased (it turns over rather than flipping)
+    this.scrollFacing = 0; // touch: the way the garden's being scrolled, lately
+    this.scrollUntil = 0;
 
     window.addEventListener('pointermove', (e) => this.move(e), { passive: true });
     window.addEventListener('pointerdown', (e) => this.move(e), { passive: true });
@@ -110,6 +113,14 @@ export class Bee {
     const u = 0.62 * Math.sin(t * 0.29 + a) + 0.38 * Math.sin(t * 0.67 + b);
     const v = 0.6 * Math.sin(t * 0.41 + c) + 0.4 * Math.sin(t * 0.83 + d);
     return { x: w * (0.5 + 0.25 * u), y: h * (0.475 + 0.175 * v) };
+  }
+
+  // The garden scrolled (by > 0: on to the right). On a touch screen the bee
+  // turns to face the way you're going, for as long as you keep going.
+  scrolled(by) {
+    if (!this.touch || !by) return;
+    this.scrollFacing = Math.sign(by);
+    this.scrollUntil = performance.now() + FACE_SCROLL_MS;
   }
 
   hide() {
@@ -240,7 +251,8 @@ export class Bee {
     const [y, vy] = smoothDamp(this.at.y, spot.y, this.vel.y, WANDER_S, dt);
     this.at = { x, y };
     this.vel = { x: vx, y: vy };
-    if (Math.abs(this.vel.x) > TURN_SPEED * 0.3) this.facing = Math.sign(this.vel.x);
+    if (now < this.scrollUntil) this.facing = this.scrollFacing;
+    else if (Math.abs(this.vel.x) > TURN_SPEED * 0.3) this.facing = Math.sign(this.vel.x);
     this.turn = ease(this.turn, this.facing, TURN_S, dt);
     this.perk = 1;
 

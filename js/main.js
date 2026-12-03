@@ -283,7 +283,10 @@ window.addEventListener('pagehide', save);
 const dock = document.querySelector('.dock');
 // the garden goes on to the right, on a narrow screen: said once, on the way in
 const hint = new ScrollHint(document.getElementById('scroll-hint'), garden);
-garden.onScroll = () => hint.scrolled();
+garden.onScroll = (by) => {
+  hint.scrolled();
+  bee.scrolled(by); // on a phone, the bee turns to face the way you're going
+};
 const ways = document.querySelector('.places');
 
 const intro = new Intro(document.getElementById('intro'), { onEnter: () => go('garden') });

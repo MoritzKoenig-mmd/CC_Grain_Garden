@@ -68,10 +68,10 @@ export class Garden {
     if (kept !== x) this.fling = 0; // ran into the end
     // by whole screen px, so the grain stays crisp
     const view = Math.round(kept);
-    const moved = view !== this.view;
+    const by = view - this.view; // > 0: on to the right
     this.view = view;
     for (const p of this.places) p.placeButton(view);
-    if (moved) this.onScroll?.();
+    if (by) this.onScroll?.(by);
   }
 
   // Scroll just far enough that this stretch of the garden is on screen.
