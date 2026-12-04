@@ -136,6 +136,12 @@ export class DevPanel {
     this.toggleBtn = document.getElementById('dev-toggle');
     this.toggleBtn.addEventListener('click', () => this.toggle());
     this.pos = loadPos();
+    // the colours the open drawing was given (js/studio.js), highlighted below
+    this.chosen = null;
+    window.addEventListener('flower-colors', (e) => {
+      this.chosen = e.detail;
+      this.#markChosen();
+    });
     this.#bindDrag();
     window.addEventListener('resize', () => this.#place());
 
@@ -162,6 +168,26 @@ export class DevPanel {
       this.render();
       this.#place();
     }
+  }
+
+  // Highlight the colours the open drawing was given, and the one the next
+  // stroke is in. With no drawing open, say where to look.
+  #markChosen() {
+    const c = this.chosen;
+    const hand = (c?.hand ?? []).map((h) => h.toLowerCase());
+    const now = c?.current?.toLowerCase();
+    for (const row of this.el.querySelectorAll('.dev-color')) {
+      row.classList.toggle('chosen', hand.includes(row.dataset.hex));
+      row.classList.toggle('current', row.dataset.hex === now);
+    }
+    const note = this.el.querySelector('.dev-chosen-note');
+    if (!note) return;
+    const palette = new Set(settings.colors.map((h) => h.toLowerCase()));
+    const elsewhere = hand.filter((h) => !palette.has(h)).length;
+    note.textContent = !c
+      ? "open the drawing sheet to see a flower's colours"
+      : `this flower's ${hand.length}, highlighted · ● next stroke` +
+        (elsewhere ? ` · ${elsewhere} not in the palette (an older flower's)` : '');
   }
 
   // Put the panel where it was dragged to, kept fully on screen.
@@ -235,7 +261,7 @@ export class DevPanel {
     const colors = s.colors.map((hex, i) =>
       el(
         'div',
-        { class: 'dev-row' },
+        { class: 'dev-row dev-color', 'data-hex': hex.toLowerCase() },
         el('input', {
           type: 'color',
           value: hex,
@@ -244,6 +270,8 @@ export class DevPanel {
             const next = [...settings.colors];
             next[i] = e.target.value;
             e.target.nextElementSibling.textContent = e.target.value;
+            e.target.parentElement.dataset.hex = e.target.value.toLowerCase();
+            this.#markChosen();
             update({ colors: next });
           },
         }),
@@ -576,6 +604,7 @@ export class DevPanel {
         'section',
         {},
         el('h3', {}, 'colours'),
+        el('p', { class: 'dev-chosen-note' }),
         ...colors,
         el(
           'button',
@@ -690,5 +719,6 @@ export class DevPanel {
         ),
       ),
     );
+    this.#markChosen();
   }
 }

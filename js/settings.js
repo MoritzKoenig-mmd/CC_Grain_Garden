@@ -140,12 +140,29 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 // pixels are stem (they wither last), so nothing else is drawn in it.
 export const isStemColor = (hex) => hex.toLowerCase() === settings.stemColor.toLowerCase();
 
-// A random colour, never the stem's, and never the same as `previous` when
-// there is a choice.
-export function randomColor(previous) {
+// How many colours one flower is drawn in (the stem's aside).
+export const COLORS_PER_FLOWER = 4;
+
+// The colours that may be drawn with: the palette, less the stem's.
+function drawable() {
   const all = settings.colors.length ? settings.colors : ['#e8141c'];
   const free = all.filter((c) => !isStemColor(c));
-  const list = free.length ? free : ['#e8141c'];
+  return free.length ? free : ['#e8141c'];
+}
+
+// A flower's own few colours, picked at random from the palette. `keep`
+// (colours already on it, when it's tended) go in first, as many as fit.
+export function flowerColors(keep = []) {
+  const shuffled = (list) => list.map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  const own = shuffled([...new Set(keep)].filter((c) => !isStemColor(c))).slice(0, COLORS_PER_FLOWER);
+  const rest = shuffled(drawable().filter((c) => !own.includes(c)));
+  return [...own, ...rest].slice(0, COLORS_PER_FLOWER);
+}
+
+// A random colour out of `from` (the palette, if not given), never the stem's,
+// and never the same as `previous` when there is a choice.
+export function randomColor(previous, from = drawable()) {
+  const list = from.length ? from : drawable();
   const others = list.filter((c) => c !== previous);
   return pick(others.length ? others : list);
 }

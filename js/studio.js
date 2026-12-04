@@ -1,6 +1,6 @@
 import { ART, toRgbTable } from './config.js';
 import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
-import { settings, onSettings, randomColor, randomBrush, isStemColor, sprayFringe } from './settings.js';
+import { settings, onSettings, randomColor, flowerColors, randomBrush, isStemColor, sprayFringe } from './settings.js';
 import { drawStem } from './stems.js';
 import { sprayedEdge, paperEdge, randomSeed } from './noise.js';
 
@@ -81,6 +81,9 @@ export class Studio {
       this.hex = settings.stemColor; // so the first stroke differs from the stem
     }
     this.#clip();
+    // this drawing's few colours, picked now: every stroke is in one of them.
+    // Tended, the colours still on the flower are among them.
+    this.hand = flowerColors(flower ? this.#present().map((v) => this.colors[v - 1]) : []);
     if (flower) this.#pickColorOnFlower();
     else this.#pickColor();
     this.#pickBrush();
@@ -98,6 +101,14 @@ export class Studio {
   close() {
     this.el.hidden = true;
     this.flower = null;
+    this.#announce(null);
+  }
+
+  // Tell anyone listening (the dev panel) which colours this drawing was
+  // given, and which one the next stroke is in; null when the sheet closes.
+  #announce(hand = this.hand) {
+    const detail = hand ? { hand: [...hand], current: this.hex } : null;
+    window.dispatchEvent(new CustomEvent('flower-colors', { detail }));
   }
 
   // Pixel value for a colour, adding it to this drawing's colours if new.
@@ -111,20 +122,27 @@ export class Studio {
     return idx + 1;
   }
 
-  // Draw a fresh colour from the hat (never the one just used).
+  // Draw a fresh colour from this drawing's few (never the one just used).
   #pickColor() {
-    this.hex = randomColor(this.hex);
+    this.hex = randomColor(this.hex, this.hand);
     this.value = this.#indexOf(this.hex);
+    this.#announce();
   }
 
   // Tending a flower: the first stroke carries on in one of the colours still
   // on it (not ones that have withered away), so a blue flower with a green
   // stem starts with blue (the stem's colour is kept for the stem).
   #pickColorOnFlower() {
-    const present = [...new Set(this.buf)].filter((v) => v && !isStemColor(this.colors[v - 1]));
+    const present = this.#present().filter((v) => this.hand.includes(this.colors[v - 1]));
     if (!present.length) return this.#pickColor();
     this.value = present[Math.floor(Math.random() * present.length)];
     this.hex = this.colors[this.value - 1];
+    this.#announce();
+  }
+
+  // Pixel values of the colours still on the drawing, the stem's aside.
+  #present() {
+    return [...new Set(this.buf)].filter((v) => v && !isStemColor(this.colors[v - 1]));
   }
 
   #pickBrush() {
