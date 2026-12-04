@@ -1,3 +1,16 @@
+/* WHAT THIS FILE IS: style.css decides how everything looks: positions, sizes, colours, fonts,
+   cursors, animations. It's written as "rules". Each rule starts with a selector saying WHICH
+   elements it's for (a tag name, an #id or a .class from index.html), then, in curly brackets, a
+   list of "property: value;" pairs saying HOW they look. For example, .word { font-size: 32px; }
+   gives every element with the class "word" 32 pixel text. Extras after a colon narrow it down:
+   :hover applies while the mouse is over something, :focus-visible while it's reached by
+   keyboard, :disabled while a button is greyed out. When rules disagree, the more specific one,
+   or else the later one, wins. Most of the piece is painted on canvases by the code, so this file
+   mainly handles what sits on top: buttons, the studio, the album, the two scenes and the dev
+   panel.
+
+   THE FIRST BLOCK, :root, defines "CSS variables" (names starting with two dashes): colours and
+   fonts named once and reused everywhere as var(...). */
 :root {
   --ink: #2a2530;
   --ink-soft: rgba(42, 37, 48, 0.55);
@@ -11,10 +24,16 @@
   --font: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
+/* box-sizing: border-box makes an element's width include its padding and border, which keeps
+   sizes easy to reason about. The [hidden] rule makes sure anything marked hidden in index.html
+   really disappears (!important overrides every other rule). */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .defs { position: absolute; }
 
+/* The page itself fills the window exactly and never scrolls (overflow: hidden): the garden
+   handles its own sideways scrolling. overscroll-behavior: none stops the rubbery pull and bounce
+   on phones. */
 html, body {
   margin: 0;
   height: 100%;
@@ -28,6 +47,9 @@ html, body {
   overscroll-behavior: none;
 }
 
+/* The garden canvas covers the whole window, fixed in place. touch-action: none tells the browser
+   not to handle swipes itself (no scrolling or zooming by touch), so the garden's code receives
+   every finger movement. */
 #garden {
   position: fixed;
   inset: 0;
@@ -36,6 +58,12 @@ html, body {
   display: block;
   touch-action: none;
 }
+
+/* CURSORS: the mouse pointer is replaced by small sprayed pictures. Each is written three times:
+   older browsers read the first line, newer ones the later lines (image-set picks the sharper @2x
+   picture on high resolution screens). The two numbers after the picture are its hotspot, the
+   exact point that "clicks". After the comma comes a standard cursor (auto, pointer, crosshair)
+   used if the picture fails to load. */
 
 /* ---------- cursors ---------- */
 /* The sprayed arrow and hand from _assets/cursor1 and cursor2, shrunk to the
@@ -60,6 +88,11 @@ html, .word:disabled {
   cursor: image-set(url("img/cursor-draw.png") 1x, url("img/cursor-draw@2x.png") 2x) 16 16, crosshair;
 }
 
+/* position: fixed with left and top at 0 puts the bee at the screen's top left corner; the code
+   then moves it with "transform". pointer-events: none lets clicks pass straight through it.
+   z-index decides what's in front: higher numbers sit on top (the bee, at 1000, is above almost
+   everything). will-change tells the browser it will move a lot, so it can prepare. */
+
 /* The bee (js/bee.js). When it is the cursor, the browser's own is hidden
    everywhere but the drawing sheet, where the crosshair takes over again. When
    it follows the pointer's trail instead, the arrow and hand above stay on. */
@@ -83,6 +116,10 @@ html.bee-cursor, html.bee-cursor *:not(#paper) { cursor: none !important; }
 
 button { font: inherit; color: inherit; }
 
+/* The "word" buttons: no box, no background, just big bold handwriting with the spray filter from
+   index.html. A "transition" animates changes smoothly: on hover the word tilts slightly (rotate
+   -3deg) over 0.14 seconds. */
+
 /* Handwritten, sprayed words instead of boxes: the language of the drawings. */
 .word {
   border: 0;
@@ -102,7 +139,12 @@ button { font: inherit; color: inherit; }
 /* the shovel stays solid even before there's anything to plant (it just doesn't plant yet) */
 #plant:disabled { opacity: 1; }
 .word:focus-visible { outline: none; text-decoration: underline 2px; text-underline-offset: 6px; }
+/* data-dark is set by main.js when the background is dark: the words then turn light. */
 html[data-dark="true"] .word { color: #f0ecff; }
+
+/* ICONS: each icon button holds an empty <i class="glyph"> box. Its picture is used as a "mask"
+   (a stencil) and the box is filled with the text colour, so the icons always match the words'
+   colour. Each button chooses its picture through the --glyph variable. */
 
 /* Sprayed pictures instead of words (img/icon-*.png, from _assets). Each
    picture is a mask filled with the ink colour, so it follows the words,
@@ -161,6 +203,9 @@ html[data-dark="true"] .word { color: #f0ecff; }
   outline-offset: 2px;
 }
 
+/* THE DOCK is pinned to the bottom right corner (env(safe-area-inset-bottom) keeps it clear of a
+   phone's home bar). The body:has(...) rule hides it while the studio or the album is open. */
+
 /* bottom right: album · draw */
 .dock {
   position: fixed;
@@ -175,6 +220,10 @@ html[data-dark="true"] .word { color: #f0ecff; }
 body:has(#studio:not([hidden])) .dock,
 body:has(#album:not([hidden])) .dock { visibility: hidden; }
 
+
+/* The hint starts invisible (opacity 0) and fades in over 0.6 seconds when hint.js adds the class
+   "on". The arrow picture is turned on its side and nudged right and back endlessly by the
+   hint-nudge animation. */
 
 /* "swipe →": the garden goes on to the right (js/hint.js). A sprayed word
    and the leafy arrow from the gate, turned to point the way, nudging. */
@@ -213,15 +262,21 @@ html[data-dark="true"] .hint-word { color: #f0ecff; }
   height: 96px;
   transform: translate(-50%, -50%) rotate(90deg);
 }
+/* @keyframes describes an animation by its stages: at 0% and 100% (start and end) in place, at
+   50% moved 10 pixels right. */
 @keyframes hint-nudge {
   0%, 100% { transform: translateX(0); }
   50% { transform: translateX(10px); }
 }
+/* @media (prefers-reduced-motion: reduce) holds rules that only apply for visitors who asked
+   their device for less motion. */
 @media (prefers-reduced-motion: reduce) { .hint-arrow { animation: none; } }
 body:has(#studio:not([hidden])) .scroll-hint,
 body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
 
 /* the album word hops when a flower has flown into it */
+/* The book's hop when a flower flies into it: a 0.7 second animation that tilts, lifts and grows
+   it, then settles. The cubic-bezier curve overshoots (1.6) for a bouncy feel. */
 #album-open.bump { animation: bump 700ms cubic-bezier(.3,1.6,.5,1) 80ms both; }
 @keyframes bump {
   0% { transform: none; }
@@ -229,6 +284,10 @@ body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
   70% { transform: translateY(1px) rotate(2deg); }
   100% { transform: none; }
 }
+
+/* THE STUDIO covers the whole screen (inset: 0) with a see through veil (--veil) and centres the
+   sheet (display: grid with place-items: center). z-index 5 puts it above the garden and the
+   dock. */
 
 /* ---------- studio ---------- */
 
@@ -252,6 +311,9 @@ body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
 
 .studio-inner {
   /* the sheet keeps frame.png's proportions and leaves room for the icons below */
+  /* --sheet is the sheet's width: as big as possible, up to 610 pixels, but never wider than the
+     screen less its margins, nor so tall that the icons can't fit below (calc does sums; vw and
+     vh are 1% of the window's width and height). 252 / 282 are frame.png's proportions. */
   --sheet: min(610px, calc(100vw - 32px), calc((100vh - 130px) * 252 / 282));
   display: flex;
   flex-direction: column;
@@ -263,6 +325,8 @@ body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
 
 /* The paper is the sprayed frame from _assets, scaled up with hard edges so
    its grain stays chunky like the drawings. */
+/* The sheet shows frame.png stretched to fill it. image-rendering: pixelated enlarges with hard
+   square pixels instead of blurring, keeping the grain chunky. */
 .sheet {
   position: relative;
   width: var(--sheet);
@@ -296,12 +360,19 @@ body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
 .tool[aria-pressed="true"] { color: var(--ink); text-decoration: underline 2px; text-underline-offset: 6px; }
 
 /* narrow screens: tools get their own row above leave / plant */
+/* @media (max-width: 520px) holds rules for narrow screens (phones): here the tools wrap onto a
+   row of their own. */
 @media (max-width: 520px) {
   .actions { flex-wrap: wrap; }
   .tools { order: -1; width: 100%; }
 }
 
 /* ---------- album ---------- */
+
+/* THE ALBUM's layout is driven by variables: --cols (how many columns, from dev mode), --strip
+   (the paper's width, growing with the columns but never wider than the screen), --col (one
+   column's width) and --px (how big one drawing pixel is: a whole 144 pixel drawing fills two
+   thirds of a column). overflow-y: auto lets it scroll up and down. */
 
 /* A pop-up like the drawing sheet: the same veil over the garden, with a
    stream of sprayed paper (img/strip.png, from _assets/showaces) running off
@@ -410,6 +481,9 @@ body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
   width: calc(var(--px) * 1000);
   height: 0;
 }
+/* The kept flowers are laid out with CSS grid, a table like layout: --cols equal columns, 44
+   pixels between rows and 24 between columns, each row's flowers standing on a shared baseline
+   (align-items: end). */
 .kept {
   list-style: none;
   margin: 0;
@@ -465,6 +539,8 @@ body:has(#album:not([hidden])) .scroll-hint { visibility: hidden; }
    laid over everything but the film grain and the dev panel while you're
    there. Their paper is plain while they're all there; coming and going, it's
    on the canvas, settling or lifting off in grains (js/scene.js). */
+/* The scenes cover the whole window (position: fixed, inset: 0), above everything (z-index 8)
+   except the film grain and the dev panel; their canvas fills them. */
 .scene {
   position: fixed;
   inset: 0;
@@ -586,6 +662,9 @@ html[data-dark="true"] .reader-close { color: #f0ecff; }
   .reader-sheet .reader-sign { font-size: 18px; }
 }
 
+/* THE DEV PANEL has a plain, practical look (typewriter font, small text), on purpose different
+   from the piece, since visitors never see it. z-index 20 keeps it above everything. */
+
 /* ---------- dev panel ---------- */
 
 #dev-toggle {
@@ -657,6 +736,10 @@ html[data-dark="true"] #dev-toggle { color: #f0ecff; box-shadow: inset 0 0 0 1px
 .dev-danger.armed { color: #e8141c; font-weight: 700; }
 .dev-note { margin: 0 0 2px; font-size: 12px; color: var(--ink-soft); }
 #dev footer { padding-top: 10px; border-top: 1px solid rgba(42, 37, 48, 0.12); }
+
+/* The film grain layer covers everything (z-index 10) but lets clicks through (pointer-events:
+   none). mix-blend-mode "multiply" darkens what's underneath with its dark specks; "screen"
+   brightens it with light specks on dark backgrounds. */
 
 /* ---------- film grain over everything ---------- */
 

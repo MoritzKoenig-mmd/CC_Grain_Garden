@@ -1,15 +1,33 @@
+// WHAT THIS FILE IS: settings.js keeps every value that can be adjusted in the hidden dev panel:
+// background colour, how fast flowers wither, the colour palette, brush sizes, the bee's
+// behaviour, the album's layout, and so on. The chosen values are remembered in this browser's
+// localStorage, so they survive a reload. Other files read the current values from "settings" and
+// can ask to be told when they change ("onSettings"). These are this browser's own preferences,
+// except the four withering values, which main.js also shares through the online room.
+
 // Everything adjustable from dev mode. Stored in this browser's localStorage.
 
 import { toNeon, DEFAULT_DETAIL, DETAIL } from './config.js';
 
+// KEY is the label under which the settings are stored in localStorage. VERSION goes up whenever
+// the defaults change, so settings saved by older versions can be brought up to date (see
+// migrate, below).
 const KEY = 'grain-garden/settings';
 const VERSION = 16;
 
+// DEFAULTS: the starting value of every setting, written as a list of "name: value" pairs; the
+// note after // on each line says what it does. Words in quotes are text values, true/false are
+// switches, numbers in [square brackets] are lists.
 export const DEFAULTS = {
   version: VERSION,
   background: '#ffffff',
   grain: 0, // film grain overlay strength, 0..0.6
   lifespanMin: 10, // minutes for an untended flower to wither away
+  // THE THREE PHASES OF WITHERING, with the defaults: over 10 minutes the petals slowly disappear
+  // until only 10% of them is left (fastAt 0.1); that last 10% then vanishes within 3 seconds
+  // (fastMs 3000: "ms" means milliseconds, thousandths of a second, throughout the code); then
+  // the stem goes in another 3 seconds (stemMs).
+
   // The petals wither first, slowly, until only fastAt (0..1) of them is left;
   // that last bit goes quickly, in fastMs. The stem stays fresh all the while,
   // and once the petals are gone it withers in stemMs. From then on the flower
@@ -51,8 +69,17 @@ export const DEFAULTS = {
   beeSmooth: 0.18, // how long the following bee takes to catch up (s); 0 is no smoothing
 };
 
+// BLACK was once in the palette (see migrate). clone(o) makes a completely independent copy of an
+// object by turning it into text and back, so changing the copy can never accidentally change the
+// original DEFAULTS.
 const BLACK = '#161418';
 const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// migrate(saved): settings saved by an older version of the site may hold values whose meaning or
+// default has since changed. Each "if" below repairs one such change, depending on the saved
+// version number: "delete saved.x" forgets the old value so the new default takes over. Finally
+// the saved settings are stamped with the current version. Pure housekeeping that visitors never
+// see.
 
 // Bring settings saved by older versions of the site up to date.
 function migrate(saved) {
@@ -105,6 +132,10 @@ function migrate(saved) {
   return saved;
 }
 
+// load(): read the saved settings (if any), update them with migrate, and lay them over the
+// defaults. "{ ...a, ...b }" means "take everything from a, then overwrite with whatever b has",
+// so any setting missing from the saved copy gets its default. The two nested groups (tools,
+// textSpray) are merged the same way, one level deeper. If anything fails, the defaults are used.
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -119,9 +150,14 @@ function load() {
   }
 }
 
+// settings: the live settings, loaded once when the page starts. Every other file reads from this
+// same object. listeners: the functions that want to hear about changes (a Set is a list that
+// can't hold anything twice).
 export const settings = load();
 const listeners = new Set();
 
+// update(patch): change some settings (patch holds only those that change), save them all, then
+// call every listener so the page can react straight away.
 export function update(patch) {
   Object.assign(settings, patch);
   try {
@@ -130,15 +166,28 @@ export function update(patch) {
   listeners.forEach((fn) => fn(settings));
 }
 
+// reset(): back to all the defaults. onSettings(fn): have fn called on every change.
+// lifespanMs(): the lifespan in milliseconds (minutes times 60 times 1000), never shorter than 3
+// seconds (0.05 minutes), so nothing ever divides by zero.
 export const reset = () => update(clone(DEFAULTS));
 export const onSettings = (fn) => listeners.add(fn);
 export const lifespanMs = () => Math.max(0.05, settings.lifespanMin) * 60 * 1000;
 
+// pick(list): one item at random. Math.random() gives a number from 0 up to (but not including)
+// 1; multiplied by the list's length and rounded down, it's a valid position in the list.
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+// isStemColor(hex) checks whether a colour is the stem colour, ignoring upper and lower case.
+// This matters because a flower knows which of its pixels are stem only by their colour.
 
 // The stem's colour is the stem's alone: it's how a flower knows which of its
 // pixels are stem (they wither last), so nothing else is drawn in it.
 export const isStemColor = (hex) => hex.toLowerCase() === settings.stemColor.toLowerCase();
+
+// randomColor(previous) is how "the garden picks the colour for you": it leaves out the stem
+// colour, leaves out the colour just used (so two strokes in a row never share a colour when
+// there's a choice), then picks at random. Red (#e8141c) is the emergency fallback for an empty
+// list.
 
 // A random colour, never the stem's, and never the same as `previous` when
 // there is a choice.
@@ -149,6 +198,9 @@ export function randomColor(previous) {
   const others = list.filter((c) => c !== previous);
   return pick(others.length ? others : list);
 }
+// sprayFringe(range) packages the current brush texture settings in the form the spray brush
+// (js/brush.js) expects.
+
 // How a drawn stroke is sprayed, as sprayStamp takes it.
 export const sprayFringe = (range) => ({
   amount: settings.sprayAmount,
@@ -158,8 +210,15 @@ export const sprayFringe = (range) => ({
   speck: settings.brushSpeck,
 });
 
+// sprayRangeOf(i): how far brush number i scatters its stray specks; 0.5 if it has no value of
+// its own.
+
 // The spray range of brush i (brushes added before it had one get the usual).
 export const sprayRangeOf = (i) => (Number.isFinite(settings.sprayRanges?.[i]) ? settings.sprayRanges[i] : 0.5);
+
+// randomBrush(): one of the brush sizes, at random. Sizes are stored in BASE pixels, so they're
+// multiplied by DETAIL to get the size on this page's finer grid: a brush covers the same area on
+// screen at any fineness.
 
 // A random brush: its radius (in art px, at this page's fineness) and its spray range.
 export function randomBrush() {

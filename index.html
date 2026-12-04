@@ -1,15 +1,54 @@
 <!doctype html>
 <html lang="en">
+<!-- WHAT THIS FILE IS: index.html is the page itself, the first file the browser loads when someone
+     visits the garden. Think of it as the skeleton of a building: it lists every element on the
+     page (the garden, the buttons, the drawing sheet, the album, the gate, the tree), but it
+     doesn't say how they look (that's style.css) or how they behave (that's the JavaScript in the
+     js/ folder). The last line of the page loads js/main.js, which brings everything to life.
+
+     HOW TO READ IT: everything is written as "tags" in angle brackets. <button> ... </button> is a
+     button, <canvas> is a blank surface the code paints on, <div> and <section> are boxes that
+     group other things. Words inside a tag, like id="draw" or class="word", are labels: the
+     stylesheet and the code use them to find and treat each element. The text between these grey
+     markers is a comment: notes for humans that the browser ignores. -->
 <head>
+  <!-- The <head> holds information ABOUT the page rather than visible content. charset says which
+       alphabet the text uses (utf-8 covers every language and symbol). viewport tells phones not to
+       zoom out and shrink the page, and to use the whole screen, even around a notch
+       (viewport-fit=cover). -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The text on the browser tab. -->
   <title>Grain Garden</title>
+  <!-- FONTS: both typefaces come from Google Fonts. "preconnect" opens the line to Google's servers
+       early, so the fonts arrive sooner. Playpen Sans is the handwriting font used for every word
+       in the piece; DM Mono is the typewriter style font used only in the hidden dev panel. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playpen+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- Loads style.css, the file that decides how everything looks: sizes, positions, colours,
+       animations. -->
   <link rel="stylesheet" href="style.css">
 </head>
+<!-- Everything inside <body> is visible, or can become visible. Many elements below carry the word
+     "hidden": they exist from the start but stay invisible until the code reveals them (the drawing
+     sheet, for example, only appears when you press the pencil). -->
 <body>
+  <!-- TEXT THAT LOOKS SPRAY PAINTED: the block below draws nothing itself (it is 0 by 0 pixels). It
+       defines two "filters": recipes of image effects that the stylesheet can apply to any text by
+       writing filter: url(#spray). That is how the typed words get the same spray can look as the
+       drawings. Each recipe works in steps, each step feeding the next:
+       1. feMorphology "dilate" makes every letter a little fatter.
+       2. feGaussianBlur blurs the letter's outline, so its edge fades softly from solid to clear.
+       3. feTurbulence generates random noise, like TV static.
+       4. feColorMatrix turns that noise into a pattern of grain.
+       5. feComposite "arithmetic" combines the soft edge with the grain: deep inside a letter the
+          result stays solid, near its edge the grain decides, pixel by pixel, whether paint is
+          there.
+       6. feComponentTransfer "discrete" forces every pixel to be fully painted or fully empty,
+          never half see through. That gives hard specks, like real spray paint.
+       7. The last two steps cut the fattened letter to that speckled shape and tidy it up. -->
+
   <!-- Sprays the edges of words, like the brush: the outline is softened, then
        broken up with noise, so letters get a dense core and a speckled fringe. -->
   <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -23,6 +62,9 @@
       <feComposite in="fat" in2="mask" operator="in" result="ink"/>
       <feComponentTransfer in="ink"><feFuncA type="discrete" tableValues="0 1 1 1 1 1 1 1"/></feComponentTransfer>
     </filter>
+    <!-- #spray-fine follows the same seven steps with smaller numbers. The dev panel can change
+         these numbers while you watch (see applyTextSpray in js/main.js). -->
+
     <!-- The same, much finer, for small words (the album's): less thickening,
          finer grain and more of each letter kept, so they stay readable. -->
     <filter id="spray-fine" x="-15%" y="-30%" width="130%" height="160%" color-interpolation-filters="sRGB">
@@ -37,12 +79,25 @@
     </filter>
   </svg>
 
+  <!-- THE GARDEN: a <canvas> is a blank rectangle that the code paints on pixel by pixel, like a
+       digital sheet of paper. The whole garden (background, flowers, and the gate and tree in the
+       distance) is painted on this single canvas, about 60 times a second, by js/garden.js.
+       aria-label is a description that screen readers speak aloud for visitors who can't see the
+       screen. -->
   <canvas id="garden" aria-label="the garden"></canvas>
 
+  <!-- THE DOCK: the two icons in the bottom right corner. The book opens the album, the pencil
+       opens the drawing sheet. Each button holds an empty <i class="glyph">, which the stylesheet
+       fills with the sprayed icon picture. Since the icons have no visible words, aria-label gives
+       each a spoken name. -->
   <nav class="dock">
     <button id="album-open" class="word icon" type="button" aria-label="open the album"><i class="glyph"></i></button>
     <button id="draw" class="word icon" type="button" aria-label="draw a flower"><i class="glyph"></i></button>
   </nav>
+
+  <!-- In other words: the gate and the tree are painted onto the garden canvas, so a mouse or
+       finger can press them there, but a keyboard can't move to something that is only a painting.
+       So two invisible buttons are placed exactly over them, for keyboard users and screen readers. -->
 
   <!-- the ways out of the garden: the garden draws the gate and the tree at the
        back of it and takes the pointer for them (js/places.js); these buttons
@@ -52,12 +107,23 @@
     <button type="button" id="to-tree" class="place" aria-label="go to the tree"></button>
   </nav>
 
+  <!-- SCROLL HINT: on a narrow screen (a phone) the garden is wider than the screen. This little
+       "swipe" sign with an arrow tells visitors they can move sideways. js/hint.js fills in the
+       word and shows it once. -->
+
   <!-- the garden goes on to the right (js/hint.js) -->
   <div id="scroll-hint" class="scroll-hint" hidden aria-hidden="true">
     <span class="hint-word"></span>
     <span class="hint-arrow"><img src="img/arrow.png" alt="" draggable="false"></span>
   </div>
 
+  <!-- THE STUDIO, the drawing sheet: the pop up where you draw a flower, run by js/studio.js.
+       Inside:
+       - the sheet of paper, holding a small canvas (#paper) to draw on. Its width and height of 144
+         are only a starting value; studio.js changes them.
+       - a row of actions: leave (the X), three optional tools (erase, undo, clear, hidden unless
+         switched on in dev mode), keep (the book, shown only when you opened an existing flower: it
+         picks that flower into the album) and plant (the shovel). -->
   <div id="studio" hidden>
     <div class="studio-inner">
       <div class="sheet">
@@ -79,6 +145,9 @@
     </div>
   </div>
 
+  <!-- THE ALBUM: the pop up showing every flower anyone has picked, run by js/album.js.
+       "album-empty" is the message shown while nothing has been kept. <ol class="kept"> is an empty
+       numbered list; the code fills it with one entry per kept flower. -->
   <section id="album" hidden aria-label="album of kept flowers">
     <div class="stream">
       <h2 class="stream-title">album</h2>
@@ -91,11 +160,22 @@
     </div>
   </section>
 
+  <!-- THE GATE (called "intro" in the code): the first thing you see. It covers the garden
+       completely. Its canvas shows the fence and the open gate (painted by js/intro.js), and the
+       invisible "door" button sits over the gap between gate and fence: pressing it lets you in.
+       Unlike the others, this element has no "hidden" label, so it shows as soon as the page opens. -->
+
   <!-- the way in: the gate covers the garden until someone walks through the gap -->
   <div id="intro" class="scene">
     <canvas aria-hidden="true"></canvas>
     <button type="button" class="door" aria-label="enter the garden"></button>
   </div>
+
+  <!-- THE TREE: a second place, reached from the garden. Its canvas shows the tree and the swing
+       (js/tree.js). Two invisible buttons sit over that painting: one over the note on the swing,
+       one over the curly vine that leads back. The "reader" section is the pop up that shows the
+       note's text when you open it; role="dialog" and aria-modal tell screen readers it's a pop up
+       window. -->
 
   <!-- the tree at the back of the garden, a place of its own (js/tree.js): the
        swing, and the note on it that says what all this is -->
@@ -109,6 +189,7 @@
     <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="note-title">
       <div class="reader-inner">
         <article class="reader-sheet">
+          <!-- The note's words are written right here in the page, so they're easy to edit. -->
           <h2 id="note-title">hello, gardener</h2>
           <p>this is a garden that only grows what people draw in it. press the pencil and spray a flower. you don't choose the colour or the brush: the garden picks them for you, a new colour with every stroke.</p>
           <p>nothing here lasts. a planted flower withers, grain by grain, until it's gone. tend it, by opening it and drawing into what's left, and it starts over. or pick it: it goes into the album and stays the way it was.</p>
@@ -120,11 +201,20 @@
     </section>
   </div>
 
+  <!-- DEV MODE: a hidden settings panel for the makers. Open it by adding ?dev to the end of the
+       web address, or by pressing Shift and D together. It starts empty: js/dev.js builds its
+       contents when it opens. The "dev" button below is the small pill that shows and hides it. -->
   <aside id="dev" hidden aria-label="dev settings"></aside>
   <button id="dev-toggle" class="pill ghost" type="button" hidden>dev</button>
 
+  <!-- FILM GRAIN: a see through layer over everything that can add a noise texture, like old film.
+       Its strength is set in dev mode (0, meaning off, by default). aria-hidden tells screen
+       readers to ignore it. -->
   <div class="grain" aria-hidden="true"></div>
 
+  <!-- THE START: this line loads js/main.js. type="module" lets main.js "import" (pull in) the
+       other code files it needs, which in turn import theirs. Because this sits at the very end,
+       every element above already exists when the code starts. -->
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

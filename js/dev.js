@@ -1,8 +1,19 @@
+// WHAT THIS FILE IS: dev.js builds the hidden settings panel ("dev mode") the makers use to tune
+// the piece: background, bee, withering speed, drawing tools, colours, brushes, album layout,
+// plus buttons to export or clear everything. Visitors never see it. Open it with ?dev in the
+// address or Shift and D. Every control calls update(...) from settings.js, which saves the value
+// and tells the rest of the page to react straight away. Most of this file builds the panel's
+// controls one by one.
+
 // Dev mode: a settings panel. Open with ?dev in the address, or Shift+D.
 
 import { settings, update, reset, sprayFringe, sprayRangeOf } from './settings.js';
 import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
 import { toRgbTable, ART, DETAIL, DETAILS, BASE } from './config.js';
+
+// The lifespan slider is "logarithmic": each step multiplies rather than adds, so one slider can
+// cover 15 seconds to 7 days and still be precise at the short end. toSlider and fromSlider
+// convert between minutes and the slider's position (0 to 1000).
 
 // Lifespan slider is logarithmic: 15 seconds … 7 days.
 const MIN_MIN = 0.25;
@@ -10,12 +21,15 @@ const MAX_MIN = 7 * 24 * 60;
 const toSlider = (m) => Math.round((1000 * Math.log(m / MIN_MIN)) / Math.log(MAX_MIN / MIN_MIN));
 const fromSlider = (v) => MIN_MIN * Math.pow(MAX_MIN / MIN_MIN, v / 1000);
 
+// humanTime(min): write a duration readably, in seconds, minutes, hours or days.
 function humanTime(min) {
   if (min < 1) return `${Math.round(min * 60)} s`;
   if (min < 60) return `${+min.toFixed(min < 10 ? 1 : 0)} min`;
   if (min < 1440) return `${+(min / 60).toFixed(1)} h`;
   return `${+(min / 1440).toFixed(1)} d`;
 }
+
+// loadPos and savePos: remember where the panel was dragged to, in localStorage.
 
 // Where the panel was dragged to, kept per browser. Nothing stored: it sits
 // at the top left, as the stylesheet puts it.
@@ -35,8 +49,12 @@ function savePos(p) {
   } catch {}
 }
 
+// randomHex(): a random colour code, for the "+ colour" button.
 const randomHex = () => '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0');
 
+// el(tag, attrs, ...kids): a little helper that builds page elements in code. el('button', {
+// class: 'x', onclick: fn }, 'label') creates a button with that class, that click action and
+// that text. Attributes starting with "on" become event listeners.
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -48,6 +66,9 @@ function el(tag, attrs = {}, ...kids) {
   n.append(...kids);
   return n;
 }
+
+// sure(label, what, action): a safety button for things that can't be undone. The first click
+// only changes its text to "sure? click again..."; a second click within 3 seconds does it.
 
 // A button for something that can't be undone: the first click asks (in the
 // button itself, no browser dialog), a second one within a few seconds does it.
@@ -85,6 +106,9 @@ function sure(label, what, action) {
   return btn;
 }
 
+// brushPreview(r, range): a small canvas showing three puffs of a brush, so you can see its size
+// and texture.
+
 // A dab of brush r (in BASE px), at this page's fineness.
 function brushPreview(r, range) {
   const size = Math.round(40 * DETAIL);
@@ -97,6 +121,8 @@ function brushPreview(r, range) {
   ctx.putImageData(img, 0, 0);
   return c;
 }
+
+// strokePreview(colors): a test canvas with one wavy stroke per brush, in the palette's colours.
 
 // A test sheet: one wavy stroke per brush, drawn at about the size the garden
 // shows them, so the grain can be judged as it will look.
@@ -128,6 +154,9 @@ function strokePreview(colors) {
 }
 
 export class DevPanel {
+  // The constructor receives the three actions main.js offers (export the album, clear the
+  // garden, clear the album), and connects the dev button, the dragging and the keyboard: Shift
+  // and D toggle the panel, Escape closes it. With ?dev in the address it opens straight away.
   constructor({ exportAlbum, clearGarden, clearAlbum } = {}) {
     this.exportAlbum = exportAlbum;
     this.clearGarden = clearGarden;
@@ -155,6 +184,7 @@ export class DevPanel {
     }
   }
 
+  // toggle(open): show or hide the panel; its contents are built afresh each time it opens.
   toggle(open = this.el.hidden) {
     this.el.hidden = !open;
     this.toggleBtn.setAttribute('aria-pressed', String(open));
@@ -163,6 +193,8 @@ export class DevPanel {
       this.#place();
     }
   }
+
+  // #place(): put the panel where it was dragged to, kept on screen.
 
   // Put the panel where it was dragged to, kept fully on screen.
   #place() {
@@ -173,6 +205,9 @@ export class DevPanel {
     this.el.style.left = `${x}px`;
     this.el.style.top = `${y}px`;
   }
+
+  // #bindDrag(): pointer events on the panel's header move it; letting go saves the position;
+  // double clicking resets it.
 
   // Drag the panel around by its header; double-click the header to send it
   // back to the top left.
@@ -208,6 +243,10 @@ export class DevPanel {
     });
   }
 
+  // render(): (re)build the whole panel from the current settings. First it prepares the pieces:
+  // value labels ("output" elements that show a setting's current value), a general slider
+  // builder, the colour rows, the brush rows with previews, and so on. At the end it puts them
+  // all into the panel, section by section.
   render() {
     const s = settings;
     const rerender = () => this.render();
@@ -222,6 +261,9 @@ export class DevPanel {
     const beeSize = el('output', { class: 'dev-value' }, px(s.beeSize));
     const beeOffset = el('output', { class: 'dev-value' }, px(s.beeOffset));
     const beeSmooth = el('output', { class: 'dev-value' }, s.beeSmooth ? `${s.beeSmooth.toFixed(2)} s` : 'off');
+    // slider(label, title, attrs, value, out, onset): one row with a label, a range slider and
+    // its value; moving the slider calls onset with the new number.
+
     // a slider row for one of the withering settings, showing its value in `out`
     const slider = (label, title, attrs, value, out, onset) =>
       el(
@@ -232,6 +274,8 @@ export class DevPanel {
         out,
       );
 
+    // colors: one row per palette colour: a colour picker, its hex code, and an × to remove it
+    // (not available for the last colour).
     const colors = s.colors.map((hex, i) =>
       el(
         'div',
@@ -292,6 +336,8 @@ export class DevPanel {
     // every brush's spray range, filled in for brushes that don't have one yet
     const ranges = () => settings.brushes.map((_, k) => sprayRangeOf(k));
 
+    // brushes: for each brush, a preview, a size slider and an × to remove it, with a slider
+    // underneath for how far its spray reaches.
     const brushes = s.brushes.map((r, i) => {
       const val = el('output', { class: 'dev-value' }, r.toFixed(1));
       const prev = el('span', { class: 'dev-brush-wrap' }, brushPreview(r, sprayRangeOf(i)));
@@ -349,6 +395,8 @@ export class DevPanel {
       return el('div', { class: 'dev-brush-item' }, sizeRow, rangeRow);
     });
 
+    // look(...): a slider for one of the brush texture settings, which also redraws the previews.
+
     // how the specks land, for every brush
     const look = (key, label, title, attrs, show) => {
       const out = el('output', { class: 'dev-value' }, show(s[key]));
@@ -358,6 +406,9 @@ export class DevPanel {
         redrawPreviews();
       });
     };
+    // fineness: the grain fineness slider. Changing it reloads the page, since the drawing grid's
+    // size is fixed when the page loads (see config.js).
+
     // the fineness: the drawing grid is rebuilt on loading, so it reloads the page
     const fineOut = el('output', { class: 'dev-value' }, `${DETAIL}×`);
     const fineAt = Math.max(0, DETAILS.indexOf(s.detail));
@@ -382,6 +433,8 @@ export class DevPanel {
     );
     const fineNote = el('p', { class: 'dev-note' }, `drawings are ${ART}×${ART} px (${BASE} at 1×); changing it reloads the page`);
 
+    // perRow(key, title): a pair of radio buttons, "per flower" or "per stroke".
+
     // per flower / per stroke switch for one setting key
     const perRow = (key, title) =>
       el(
@@ -404,6 +457,8 @@ export class DevPanel {
         ),
       );
 
+    // Finally, fill the panel: a header (drag handle and close button), then one section per
+    // topic, in the order they appear on screen.
     this.el.replaceChildren(
       el(
         'header',
@@ -412,6 +467,7 @@ export class DevPanel {
         el('button', { type: 'button', class: 'dev-x', 'aria-label': 'close', onclick: () => this.toggle(false) }, '×'),
       ),
 
+      // Section: background colour and film grain.
       el(
         'section',
         {},
@@ -445,6 +501,8 @@ export class DevPanel {
         ),
       ),
 
+      // Section: the bee: its size, whether it follows the mouse's trail, how far behind it
+      // flies, how smoothly.
       el(
         'section',
         {},
@@ -476,6 +534,8 @@ export class DevPanel {
         }),
       ),
 
+      // Section: withering: the lifespan, when the last petals speed up, and how long they and
+      // the stem take. (These four are shared with everyone through the room, see main.js.)
       el(
         'section',
         {},
@@ -512,6 +572,7 @@ export class DevPanel {
         }),
       ),
 
+      // Section: which drawing tools the studio shows.
       el(
         'section',
         {},
@@ -534,6 +595,7 @@ export class DevPanel {
         ),
       ),
 
+      // Section: whether colour and brush are picked anew for every stroke or once per flower.
       el(
         'section',
         {},
@@ -542,6 +604,7 @@ export class DevPanel {
         perRow('brushPer', 'brush'),
       ),
 
+      // Section: the predefined stems, on or off, and their colour.
       el(
         'section',
         {},
@@ -572,6 +635,7 @@ export class DevPanel {
         ),
       ),
 
+      // Section: the colour palette strokes are picked from.
       el(
         'section',
         {},
@@ -591,6 +655,8 @@ export class DevPanel {
         ),
       ),
 
+      // Section: brush texture: a test strip, the fineness, softness, density and speck size;
+      // then the brush sizes and how much spray strays.
       el(
         'section',
         {},
@@ -622,6 +688,7 @@ export class DevPanel {
         ),
       ),
 
+      // Section: album layout and lettering, and the export button.
       el(
         'section',
         {},
@@ -662,6 +729,7 @@ export class DevPanel {
         ),
       ),
 
+      // Section: the two "clear" buttons. They affect everyone in the shared garden.
       el(
         'section',
         {},
@@ -671,6 +739,7 @@ export class DevPanel {
         sure('clear album', 'every flower in the album', this.clearAlbum),
       ),
 
+      // Footer: back to all the defaults (reloading the page if the fineness changes).
       el(
         'footer',
         {},

@@ -1,3 +1,12 @@
+// WHAT THIS FILE IS: bees.js shows the bees of everyone else who is here right now, so you can
+// see you're not alone. It works in two directions:
+// - OUT: about 12 times a second this browser tells the room where its own bee is, which place
+//   it's in, and which flower (if any) it's dragging.
+// - IN: whenever someone else's message arrives, their bee is created, moved or removed here.
+// It uses playhtml's "presence" feature: short lived information about who is here at the moment.
+// Unlike the flowers, presence isn't stored: when someone closes their tab, their bee simply
+// disappears.
+
 // Everyone else's bees. Each garden tells the room where its own bee is (as a
 // share of its screen, so it lands on the same spot of a garden of any size;
 // in the garden, which scrolls, as a share of the whole garden)
@@ -14,9 +23,15 @@
 import { settings, onSettings } from './settings.js';
 import { smoothDamp } from './bee.js';
 
+// SEND_MS: send our position at most every 80 milliseconds (about 12 times a second), because
+// playhtml only accepts about 20 messages a second. GLIDE_S: how smoothly other bees move between
+// the positions they send. KEY: the name our bee's information is filed under in our presence.
 const SEND_MS = 80; // how often our bee's position goes out, at most
 const GLIDE_S = 0.12; // how long another bee takes to catch up with where it was last seen
 const KEY = 'bee';
+
+// MEETING: bees only meet in these three places. The bee of someone who is drawing, or looking at
+// the album, isn't shown anywhere.
 
 // The places where bees meet. In the studio or the album nobody's in the
 // garden, so their bee isn't either, and no other bees fly over the sheet.
@@ -25,6 +40,8 @@ const MEETING = new Set(['gate', 'garden', 'tree']);
 export class OtherBees {
   // people: playhtml.people · bee: our own Bee · where(): the place we're in ·
   // garden: for the flower we're carrying and the ones others carry
+  // The constructor listens for changes in everyone's presence (#heard), keeps the bees' size in
+  // step with the settings, says goodbye when the tab closes, and starts a frame loop.
   constructor(people, bee, where, garden) {
     this.people = people;
     this.bee = bee;
@@ -48,6 +65,11 @@ export class OtherBees {
 
   // ---------- our bee, out ----------
 
+  // #mine(): our bee's message: the place (p), our bee's position (x, y) as shares of the screen
+  // or the garden, which way it faces (f), and the flower we're dragging (d: its id and
+  // position). Numbers are rounded to 4 decimals to keep messages small. If there's nothing to
+  // say: null.
+
   // { p: place, x, y, f: our bee, d: the flower we're carrying }, or null
   #mine() {
     const { bee } = this;
@@ -65,6 +87,11 @@ export class OtherBees {
     return 'x' in msg || msg.d ? msg : null;
   }
 
+  // #share and #px convert between screen pixels and shares (0 to 1). Sending shares rather than
+  // pixels means a bee lands on the same spot whether the garden is shown on a big monitor or a
+  // small phone. In the garden, positions are shares of the whole (wider, scrollable) garden, so
+  // the bee hovers over the same flower for everyone.
+
   // Screen px ↔ shares of the place: the gate and the tree are one screen,
   // the garden is wider than that and scrolled.
   #share(place, { x, y }) {
@@ -80,6 +107,9 @@ export class OtherBees {
     return { x: x * window.innerWidth, y: y * window.innerHeight };
   }
 
+  // #send(value, now): send our message, unless it's the same as the last one or less than 80
+  // milliseconds have passed (now = true skips the wait; used when leaving). If it fails, it
+  // simply tries again on a later frame.
   #send(value, now = false) {
     const t = performance.now();
     const text = JSON.stringify(value);
@@ -95,6 +125,10 @@ export class OtherBees {
 
   // ---------- theirs, in ----------
 
+  // #heard(everyone): someone's presence changed. Go through everybody except ourselves: note the
+  // flower they're dragging, if any; if they have a bee position, create their bee if it's new
+  // ("hatch") and set where it should fly to. The bees of people who have gone are removed from
+  // the page. Then update the carried flowers.
   #heard(everyone) {
     const seen = new Set();
     const carrying = new Map(); // pid → { id, nx, ny }
@@ -125,6 +159,9 @@ export class OtherBees {
     this.#carry(carrying);
   }
 
+  // #carry(carrying): flowers now in someone's hand are shown gliding along with it
+  // (garden.carry); flowers someone was carrying and isn't any more are let go (garden.letGo).
+
   // Flowers in other people's hands: carried along, and let go when they are.
   #carry(carrying) {
     const find = (id) => this.garden.flowers.find((f) => f.id === id);
@@ -140,6 +177,8 @@ export class OtherBees {
     this.carried = new Map([...carrying].map(([pid, d]) => [pid, d.id]));
   }
 
+  // #hatch(): create a new bee picture for another visitor ("other" puts it just below your own
+  // bee).
   #hatch() {
     const el = document.createElement('img');
     el.src = 'img/bee.png';
@@ -154,6 +193,10 @@ export class OtherBees {
 
   // ---------- every frame ----------
 
+  // frame(now): every frame, send our own message (if it's due), then move each of the other
+  // bees. A bee is only shown if its owner is in the same place as us; it glides toward its last
+  // reported position with smoothDamp; in the garden, how far we've scrolled is subtracted, so it
+  // hovers over the right spot of the garden even when that's off our screen.
   frame(now) {
     requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, Math.max(0.001, (now - (this.last || now)) / 1000 || 1 / 60));

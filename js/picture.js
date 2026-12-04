@@ -1,3 +1,8 @@
+// WHAT THIS FILE IS: picture.js turns ordinary image files (the gate, the fence, the tree, the
+// swing...) into the same kind of "palette drawing" as a flower, a grid of colour numbers, so
+// they can wither away and grow back using exactly the same code. It also has the tools that make
+// the fence endlessly long.
+
 // Sprayed pictures from image files (the gate, the tree, ...), kept as palette
 // drawings like the flowers so they can wither and grow back the same way.
 
@@ -8,6 +13,8 @@ import { makeDissolveField, randomSeed } from './noise.js';
 
 // A palette drawing of any size that can be painted at any wither level.
 export class Picture {
+  // A Picture holds its grid of pixels, its size, its colours and its own small canvas, and
+  // starts by painting itself there whole.
   constructor(pixels, w, h, colors) {
     Object.assign(this, { pixels, w, h, colors, rgb: toRgbTable(colors), decay: null, level: -1 });
     this.canvas = document.createElement('canvas');
@@ -28,6 +35,9 @@ export class Picture {
     this.decay = null;
   }
 
+  // paint(level): repaint at a wither level (0 whole, 1 gone), only if the level changed. Whole
+  // is a straight copy (bufferToImage); otherwise paintWithered from flower.js does the
+  // withering.
   paint(level) {
     if (level === this.level) return;
     this.level = level;
@@ -39,6 +49,8 @@ export class Picture {
     }
     this.ctx.putImageData(this.img, 0, 0);
   }
+
+  // box: the bounding box, worked out the first time it's asked for and then remembered (_box).
 
   // Bounding box of what's drawn: [x0, y0, x1, y1] in its own pixels.
   get box() {
@@ -57,6 +69,11 @@ export class Picture {
     return (this._box = x1 < 0 ? [0, 0, w - 1, h - 1] : [x0, y0, x1, y1]);
   }
 }
+
+// loadPicture(src): load the image, draw it onto an invisible canvas and read its pixels. Each
+// mostly opaque pixel gets a colour number: the first time a colour turns up it's added to the
+// list, after that its number is reused (up to 255 colours; the sprayed pictures only use a few).
+// Mostly transparent pixels stay 0, empty.
 
 // An image file turned into a palette drawing: every solid colour gets a number.
 export async function loadPicture(src) {
@@ -83,6 +100,9 @@ export async function loadPicture(src) {
   return new Picture(pixels, w, h, colors);
 }
 
+// copyColumns(pic, cols): build a new picture from a list of column numbers of an existing one,
+// in that order (columns may repeat). This is how the fence is made longer.
+
 // A new picture made of the given columns of another, in that order.
 export function copyColumns(pic, cols) {
   const { w, h, pixels } = pic;
@@ -94,6 +114,10 @@ export function copyColumns(pic, cols) {
   return new Picture(out, W, h, pic.colors);
 }
 
+// bounce(a, b, n): n column numbers going a, a+1 ... up to b, then back b, b-1 ... down to a, and
+// so on. Going back and forth like this mirrors every other copy, so each seam meets its own
+// mirror image and the rails run on without a break.
+
 // n column numbers walking from a to b, back to a, and so on.
 export function bounce(a, b, n) {
   const len = Math.abs(b - a) + 1;
@@ -103,6 +127,10 @@ export function bounce(a, b, n) {
     return m < len ? a + dir * m : b - dir * (m - len);
   });
 }
+
+// runLeft: the bounce columns in reverse order (so they extend to the left), followed by the
+// drawing from the cut onward. runRight: the drawing up to the cut, followed by the bounce
+// columns.
 
 // A fence drawn up to column `cut` and going on to the left: the stretch from
 // `cut` to `turn` (halfway between two posts each) is repeated `more` columns

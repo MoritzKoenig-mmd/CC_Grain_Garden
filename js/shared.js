@@ -1,3 +1,11 @@
+// WHAT THIS FILE IS: shared.js is the bridge to the internet. It connects to playhtml, a free
+// online service made for exactly this: small websites whose visitors share live data. Picture
+// the "room" as a shared whiteboard in the cloud: anyone connected can write on it, and everyone
+// else sees the change within a moment. The site itself is only files on GitHub Pages, which
+// can't store anything, so the shared garden lives on playhtml's servers instead. (Yjs and
+// PartyKit, mentioned below, are what playhtml is built on: Yjs merges many people's changes
+// without conflicts, PartyKit runs the servers.)
+
 // One garden for everyone. The flowers live in a playhtml room (playhtml.fun,
 // a hosted Yjs/PartyKit service, so the site stays plain files on GitHub
 // Pages): planting, tending, moving and picking a flower change the room, and
@@ -8,12 +16,25 @@
 // playhtml prefixes rooms with the page's host name, so the live site, a
 // localhost copy and a 127.0.0.1 copy are three separate gardens.
 
+// LIB: the web address the playhtml code is downloaded from, pinned to version 2.16.0 so an
+// update can't break the garden by surprise. ROOM: the shared room's name. WAIT_MS: give up after
+// 10 seconds.
 const LIB = 'https://unpkg.com/playhtml@2.16.0';
 const ROOM = 'grain-garden';
 const WAIT_MS = 10000; // give up and garden alone after this long
 
+// within(promise, ms): a "promise" is JavaScript's way of saying "an answer will come later".
+// Promise.race waits for whichever comes first: the real answer, or a timer that fails after ms
+// milliseconds. So any slow step becomes "answer within 10 seconds, or fail".
 const within = (promise, ms) =>
   Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('timed out')), ms))]);
+
+// keyed(channel): playhtml stores data in named "channels". This wraps a channel that holds many
+// records labelled by id (like a filing cabinet with one drawer per flower) in a few easy
+// commands: get (read them all), onChange (be told about changes), put and putMany (add or
+// replace), patch (change a few details), remove (take one out) and clear (empty it). Each
+// command hands setData a small function that edits the shared data in place: that's what lets
+// playhtml merge two people's edits made at the same moment, instead of one wiping out the other.
 
 // A keyed map of records in one page-data channel. Writes are mutations, so
 // two people changing different flowers at once both land.
@@ -52,6 +73,9 @@ function keyed(channel) {
   };
 }
 
+// values(channel): a simpler wrapper for a channel holding a handful of named values (like the
+// withering settings), with get, onChange and set.
+
 // A flat object of values in one page-data channel.
 function values(channel) {
   return {
@@ -64,6 +88,11 @@ function values(channel) {
     },
   };
 }
+
+// visitor() gives this tab an identity: a random unique code (publicKey) and three colours. It is
+// kept in sessionStorage, which, unlike localStorage, belongs to a single tab and is forgotten
+// when that tab closes. crypto.randomUUID makes a long random code; older browsers get one made
+// from the time and a random number instead.
 
 // Every tab is a visitor of its own, with its own bee. (playhtml keeps one
 // identity per browser and hides a browser's tabs from each other, so two tabs
@@ -88,6 +117,17 @@ function visitor() {
   } catch {}
   return me;
 }
+
+// connect(): first download playhtml (import(LIB)), then start it in our room with our visitor
+// identity and wait until it's ready; each step must finish within 10 seconds. Then hand back
+// everything the rest of the code uses:
+// - flowers: every flower in the garden, by id;
+// - withering: the shared withering settings;
+// - meta: notes about the room (has it been sown with starter flowers yet?);
+// - album: every kept flower;
+// - people: who is here right now (used for the bees).
+// The "-v1" endings are format versions: if the shape of the data ever changes, a new name (like
+// flowers-v2) starts afresh instead of misreading old data.
 
 // Connect to the room. Rejects if playhtml can't be loaded or reached in time.
 export async function connect() {

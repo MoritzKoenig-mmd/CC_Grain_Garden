@@ -1,3 +1,11 @@
+// WHAT THIS FILE IS: unlike everything in js/, this file is NOT part of the website. It's a tool
+// the makers run on their own computer with Node.js (a program that runs JavaScript outside the
+// browser) to generate picture files: the tree, swing, note and vine, and the small gate and tree
+// seen from the garden. It draws them with the very same spray brush as the flowers (it imports
+// js/brush.js), so their grain matches, and saves them as PNG images in img/. Visitors' browsers
+// simply load the finished PNGs. To run it, open a terminal in the project folder and type: node
+// tools/make-assets.mjs (add a number at the end for a different random variation).
+
 // Sprays the tree and the garden's landmarks with the same brush people draw
 // flowers with (js/brush.js), and saves them as PNGs in img/:
 //
@@ -21,6 +29,9 @@
 // the gap in the gate) stays put whatever the seed, so the spots js/tree.js
 // and js/places.js measure stay true.
 
+// Node's built in tools: fs reads and writes files, zlib compresses data (PNG files need it),
+// path builds file paths. ROOT is the project folder. SEED is the number typed after the command
+// (process.argv), or 2026 if there isn't one.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -32,6 +43,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SEED = Number(process.argv[2] ?? 2026) >>> 0;
 const TAU = Math.PI * 2;
 
+// The colours used. FRUIT is the flower palette without its green.
 const GREEN = '#16e600'; // the fence
 const BLUE = '#0072e6'; // the arrow
 const INK = '#2a2530';
@@ -39,10 +51,15 @@ const PAPER = '#ffffff';
 // the flower palette, without its green
 const FRUIT = ['#ff1744', '#ff1fb4', '#ff6a00', '#ffd000', '#00b4ff', '#2d5bff', '#7c3aff'];
 
+// pick: one item at random. others(c): every fruit colour except c.
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
 const others = (c) => FRUIT.filter((f) => f !== c);
 
 // ---------- a hand ----------
+
+// drift(rand, bends): a smooth wandering value between -1 and 1. It places a few random "knots"
+// and draws a smooth curve through them (Catmull-Rom, a standard way of curving through points).
+// Used for a hand's slow drift and its quicker tremble.
 
 // Smooth random wandering between -1 and 1 over t = 0..1, turning about
 // `bends` times. It's what keeps a line from being straight and a circle from
@@ -58,6 +75,8 @@ function drift(rand, bends = 2) {
     return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f);
   };
 }
+
+// spline(pts, n): a smooth curve through a list of points, sampled at n + 1 positions.
 
 // A soft curve through the points (Catmull-Rom), n + 1 samples.
 function spline(pts, n) {
@@ -77,7 +96,13 @@ function spline(pts, n) {
   return out;
 }
 
+// lengthOf(pts): a path's total length, adding up the distances between neighbouring points.
 const lengthOf = (pts) => pts.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+
+// hand(pts, ...): THE HAND. It takes the points a line is meant to go through, maybe stretches
+// its ends a little (over), draws a smooth curve through them, then pushes every point sideways
+// (at right angles to the line) by a slow swerve (bow, strongest in the middle) plus a quick
+// tremble. That's what makes every line in these pictures look hand drawn.
 
 // A line drawn by hand through the given points: it bows to one side and
 // back, trembles, and sometimes runs on a bit past where it meant to stop.
@@ -107,6 +132,9 @@ function hand(pts, rand, { bow = 1.6, tremble = 0.45, over = 0 } = {}) {
     return [x - (ty / l) * o, y + (tx / l) * o];
   });
 }
+
+// handShape(...): a closed shape round a centre, going all the way round and a bit further.
+// radius(θ) gives the intended distance at each angle; drift makes it lumpy and shaky.
 
 // A loop drawn by hand round (cx, cy): `radius(θ)` says how far out it means
 // to go at each angle. It starts anywhere, goes lumpy where the hand drifts,
@@ -179,6 +207,10 @@ const PAD = 8;
 // (x·k + PAD, y·k + PAD) in the PNG.
 //
 // brush.js works on square buffers, so each sheet is a square cropped on export.
+// Sheet: a blank page in memory to spray on. It holds a grid of colour numbers (like a flower)
+// and its own colour list. Its abilities: v(hex) gives a colour's number; draw sprays a hand
+// drawn line with changing pressure; stamp sprays one puff; fill sprays the inside of a shape
+// solid; put copies another sheet onto this one; save writes the result as a PNG file.
 class Sheet {
   constructor(w, h, { k = 1, brush = 1 } = {}) {
     this.pad = PAD;
@@ -222,6 +254,9 @@ class Sheet {
     sprayStamp(this.buf, this.size, x * this.k + this.pad, y * this.k + this.pad, r * this.brush, this.v(hex), rand);
   }
 
+  // fill(...): go over the shape's bounding rectangle in small steps and spray a puff wherever
+  // the point is inside the shape (see inside, below).
+
   // Spray the inside of an outline solid (the outline closes itself).
   fill(poly, r, hex, rand) {
     poly = this.#in(poly);
@@ -250,6 +285,11 @@ class Sheet {
     }
   }
 
+  // save(file) writes a PNG file by hand, byte by byte, without any image library. A PNG is an 8
+  // byte signature that says "I'm a PNG", followed by "chunks", each with a length, a type, its
+  // data and a checksum (crc32, which detects damage). IHDR holds the size and format (8 bits per
+  // channel, red green blue and opacity), IDAT the rows of pixels compressed with zlib (each row
+  // starts with a 0 byte, meaning "no filter"), and IEND marks the end.
   save(file) {
     const { w, h } = this;
     const raw = Buffer.alloc((w * 4 + 1) * h);
@@ -284,6 +324,9 @@ class Sheet {
   }
 }
 
+// inside(poly, x, y): is a point inside a shape? The classic "ray casting" test: imagine a line
+// from the point going right and count how many of the shape's edges it crosses. An odd number
+// means inside, an even number outside.
 function inside(poly, x, y) {
   let hit = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -299,6 +342,9 @@ function inside(poly, x, y) {
 // Funny fruit: every one a different shape, colour and way of being sprayed,
 // none of them quite even. Each hangs from its stalk at (cx, cy - R) and is
 // about 2R across.
+// FRUITS: a set of drawing recipes, one per kind of fruit. Each receives the sheet (s), a centre
+// (cx, cy), a size (R), a colour (c) and the random generator, and sprays its fruit. The note
+// above each describes it.
 const FRUITS = {
   // a fat lumpy blob, sprayed solid
   blob(s, cx, cy, R, c, rand) {
@@ -466,6 +512,9 @@ function grass(s, x, y, h, rand) {
   }
 }
 
+// THE TREE. TREE, SWING_AT and the rest are exported so the numbers can be checked against
+// js/tree.js.
+
 // ---------- the tree ----------
 
 // Where the swing hangs and the note sits. TREE, SWING and NOTE are the
@@ -479,6 +528,11 @@ export const SWING = { w: 112, h: 124 };
 export const NOTE_AT = [30, 58]; // top left of note.png on swing.png
 export const NOTE = { w: 54, h: 50 };
 
+// tree(rand) draws the big tree in layers: a trunk of three fat strokes, roots, the long low
+// branch for the swing, branches up into the crown, the crown as a bumpy cloud (part of it gone
+// over twice), twelve fruit spread over the crown (never closer than 46 pixels; every kind of
+// fruit once before any repeats; colours dealt out as a rainbow), one fruit hanging from the
+// swing branch, one fallen on the ground, and tufts of grass.
 function tree(rand) {
   const s = new Sheet(TREE.w, TREE.h);
 
@@ -542,6 +596,8 @@ function tree(rand) {
   return s;
 }
 
+// swing(rand): two ropes with knots at the top, and a seat made of two planks that aren't quite
+// level.
 function swing(rand) {
   const s = new Sheet(SWING.w, SWING.h);
   // two ropes, knotted round the branch, down to the seat
@@ -575,6 +631,8 @@ function scribble(x0, y0, len, rand) {
   return lines;
 }
 
+// note(rand): a white card with a folded corner, outlined in ink, with three lines of pretend
+// handwriting.
 function note(rand) {
   const s = new Sheet(NOTE.w, NOTE.h);
   // a card leaning on the rope, its top corner folded down, drawn edge by edge
@@ -603,6 +661,8 @@ export const TREE_SMALL = { w: 132, h: 152, k: 1.3 };
 export const SWING_SMALL_AT = [23, 104];
 export const SWING_SMALL = { w: 34, h: 36 };
 
+// treeSmall, swingSmall and gateSmall: simpler versions for the distance, at the back of the
+// garden.
 function treeSmall(rand) {
   const s = new Sheet(TREE_SMALL.w, TREE_SMALL.h, { k: TREE_SMALL.k, brush: 1.1 });
   s.draw(hand([[66, 150], [65, 122], [63, 92]], rand, { bow: 2 }), 6.4, GREEN, rand, { to: 4.4 });
@@ -709,6 +769,12 @@ function vine(rand) {
   leaf(s, [110, 61], 2.4, 20, 6.5, rand);
   return s;
 }
+
+// RUN: "import.meta.main" is only true when this file is run directly (node
+// tools/make-assets.mjs), not when another file imports it. It then draws and saves every
+// picture. Each landmark gets its own random generator (SEED plus a number), so changing how one
+// is drawn leaves the others as they were. Finally it puts the tree, swing and note together into
+// one picture, _assets/tree.png, for reference.
 
 // ---------- go ----------
 

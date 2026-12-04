@@ -1,3 +1,9 @@
+// WHAT THIS FILE IS: album.js runs the album, the pop up listing every flower anyone has picked
+// ("kept") from the garden, newest first, each with its number and date. Kept flowers never
+// wither and can't be taken out again. The album is shared like the garden: kept flowers go into
+// the online room, so everyone's album shows the same flowers. Each browser also keeps its own
+// copy, as a backup for when the room can't be reached. From dev mode, the whole album can also
+// be exported as one tall PNG picture.
 import { ART, DETAIL, toRgbTable, toNeon } from './config.js';
 import * as store from './store.js';
 import { settings, onSettings } from './settings.js';
@@ -18,6 +24,10 @@ import { drawFrame } from './deco.js';
 // Flowers are numbered in the order they were kept, across everyone.
 
 // A kept flower as the room or this browser has it, checked; null if it's unreadable.
+// entryOf(r): check that a kept flower record is complete and sensible (an id, pixels, a date, a
+// box of four whole numbers, a list of colours) and return a tidy copy, or null if it's
+// unreadable. Flowers kept at another fineness are resized to this page's grid and their box
+// worked out again.
 function entryOf(r) {
   if (!r || typeof r.id !== 'string' || typeof r.pixels !== 'string' || !Number.isFinite(r.keptAt)) return null;
   if (!Array.isArray(r.box) || r.box.length !== 4 || !r.box.every(Number.isInteger)) return null;
@@ -35,8 +45,12 @@ function entryOf(r) {
   return e;
 }
 
+// dateLabel(ms): a date such as "4 dec" (day first, short month name, lower case).
 const dateLabel = (ms) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toLowerCase();
+
+// boxOf(pixels): the bounding box of the painted pixels (like #measure in flower.js), used to
+// crop each kept flower so no empty paper surrounds it.
 
 // Bounding box of the drawn pixels: [x0, y0, x1, y1], or null if empty.
 function boxOf(pixels) {
@@ -51,6 +65,9 @@ function boxOf(pixels) {
   }
   return x1 < 0 ? null : [x0, y0, x1, y1];
 }
+
+// imageOf(entry): unpack a kept flower's pixels and paint just the part inside its box into a
+// picture, in its colours.
 
 // A kept flower's drawing, cropped to its box, as ImageData.
 function imageOf(entry) {
@@ -75,6 +92,9 @@ function imageOf(entry) {
   return img;
 }
 
+// EXPORT_PX: how many picture pixels one drawing pixel becomes in the exported PNG (3 per BASE
+// pixel). EXPORT_W: the PNG's width, chosen so a whole drawing fills 55% of it.
+
 // The exported PNG: one art px is EXPORT_PX image px (a whole number, about 3
 // per BASE px, so every grain comes out the same size), and the strip is as
 // wide as on screen relative to the drawings (a whole drawing fills 55% of it).
@@ -82,6 +102,11 @@ const EXPORT_PX = Math.max(1, Math.round(3 / DETAIL));
 const EXPORT_W = Math.round((ART * EXPORT_PX) / 0.55);
 
 export class Album {
+  // The constructor finds the album's elements and adds two helpers: the frame layer, where
+  // deco.js paints the paper and its yellow line, and an invisible "probe" used to measure how
+  // big one drawing pixel is on screen. It applies the layout settings and shows this browser's
+  // copy of the album until the room is there. A ResizeObserver repaints the frame whenever the
+  // paper changes size (more flowers, a resized window).
   constructor({ onOpen, onClose }) {
     this.onOpen = onOpen;
     this.onClose = onClose;
@@ -110,6 +135,10 @@ export class Album {
     this.shown = ''; // which flowers the open album shows, so it's only redrawn when that changes
     this.#setEntries(store.loadAlbum());
 
+    // An IntersectionObserver reports when an element comes near the visible area. Each kept
+    // flower is only painted once it scrolls within 800 pixels of the screen, so even a long
+    // album opens quickly.
+
     // paint flowers only as they scroll near, so a long album stays light
     this.observer = new IntersectionObserver(
       (seen) => {
@@ -122,12 +151,16 @@ export class Album {
       { root: this.el, rootMargin: '800px 0px' },
     );
 
+    // Buttons: the book opens the album, the X closes it, and so does the Escape key.
     this.openBtn.addEventListener('click', () => this.open());
     this.closeBtn.addEventListener('click', () => this.close());
     window.addEventListener('keydown', (e) => {
       if (this.isOpen && e.key === 'Escape' && !e.target.closest?.('#dev')) this.close();
     });
   }
+
+  // #applyLayout(): read the album settings from dev mode and hand them to the stylesheet as CSS
+  // variables (--cols, --gap, --title-space), which style.css uses to lay out the grid.
 
   // From dev mode: how many columns the flowers are laid out in (the stream
   // widens to hold them), and the gap above and below the paper.
@@ -141,6 +174,11 @@ export class Album {
     this.el.style.setProperty('--title-space', `${room}px`);
     if (this.isOpen) this.#drawFrame();
   }
+
+  // #drawFrame(): measure the paper (its width and height, one drawing pixel's size, and exactly
+  // where the word "album" sits) and ask deco.js to paint the paper and its line for that size.
+  // "key" combines all those measurements; if none has changed since last time, nothing is
+  // repainted.
 
   // Spray the frame for the paper as it is now. (Layout sizes, not on-screen
   // ones: the paper is still rising into place when the album opens.)
@@ -166,6 +204,8 @@ export class Album {
     return !this.el.hidden;
   }
 
+  // open(): build the list, show the album, paint the frame, scroll to the top, tell main.js, and
+  // put the keyboard focus on the close button.
   open() {
     this.#render();
     this.el.hidden = false;
@@ -185,6 +225,10 @@ export class Album {
     this.onClose();
   }
 
+  // useRoom(room): called by main.js once the shared room is there. Flowers kept in this browser
+  // while it was offline (not yet marked "shared") go to the room first and are then marked. From
+  // then on the album shows the room's contents and updates whenever they change.
+
   // Share the album: from now on it's the room's (`room` is a keyed channel,
   // js/shared.js). Flowers kept in this browser that the room hasn't had yet
   // go in first.
@@ -199,6 +243,12 @@ export class Album {
     room.onChange((records) => this.#setEntries(Object.values(records)));
     this.#setEntries(Object.values(room.get()));
   }
+
+  // #setEntries(list): set the album's contents. Check every record, drop duplicates (a Map keyed
+  // by id holds one per id), sort oldest first by the moment it was kept, and number them 1, 2,
+  // 3... If the album is open and the list changed (someone else just kept a flower), rebuild it,
+  // and if you had scrolled down, scroll on by as much as the list grew, so what you were looking
+  // at doesn't jump.
 
   // The album is now `list` (in any order, duplicates and unreadable ones left out).
   #setEntries(list) {
@@ -218,9 +268,13 @@ export class Album {
     }
   }
 
+  // #key(): all the ids in order, joined into one piece of text: a quick way to tell whether the
+  // list has changed.
   #key() {
     return this.entries.map((e) => e.id).join(',');
   }
+
+  // clear(): from dev mode. Empties the shared album and this browser's copy.
 
   // Empty the album: everyone's in the shared garden, and this browser's copy.
   clear() {
@@ -228,6 +282,10 @@ export class Album {
     store.saveAlbum([]);
     this.#setEntries([]);
   }
+
+  // add(pixels, colors): keep a drawing. Crop it to its box, give it an id and the current time,
+  // compress its pixels, save it in this browser's copy and send it to the room. Answers false if
+  // it couldn't be kept anywhere.
 
   // Keep a copy of a drawing. Returns false if it couldn't be kept anywhere.
   add(pixels, colors) {
@@ -247,6 +305,10 @@ export class Album {
     if (this.room) this.room.put(entry);
     else if (!saved) return false;
     this.#setEntries([...this.entries, entry]);
+    // Restart the "bump" animation on the album icon: removing its class, reading offsetWidth
+    // (which forces the browser to update the page layout) and adding the class again makes the
+    // animation play from the start once more.
+
     // the album word hops once the sheet has flown into it
     this.openBtn.classList.remove('bump');
     void this.openBtn.offsetWidth;
@@ -254,6 +316,9 @@ export class Album {
     return true;
   }
 
+  // #render(): rebuild the list, newest first (going through the entries backward). Each flower's
+  // canvas is registered with the IntersectionObserver, so it gets painted as it scrolls into
+  // view.
   #render() {
     this.observer.disconnect();
     const items = [];
@@ -263,6 +328,10 @@ export class Album {
     this.#updateEmpty();
   }
 
+  // #item(entry): build one album entry: a list item holding a canvas exactly the size of the
+  // cropped drawing (enlarged with hard edges by the stylesheet) and its caption, "no. 12 · 4
+  // dec". --w tells the stylesheet its width, so every flower shares one pixel size and a small
+  // flower stays small next to a big one.
   #item(entry) {
     const [x0, y0, x1, y1] = entry.box;
     const w = x1 - x0 + 1;
@@ -289,9 +358,19 @@ export class Album {
     return li;
   }
 
+  // #paint: put the flower's picture onto its canvas.
   #paint(canvas, entry) {
     canvas.getContext('2d').putImageData(imageOf(entry), 0, 0);
   }
+
+  // exportPng(): build the whole album as one tall picture:
+  // 1. wait until the handwriting font is ready at the right sizes, and load the paper strip
+  //    picture;
+  // 2. measure every flower and caption to work out the total height;
+  // 3. make a canvas that size, fill it with the background and repeat the paper strip down it;
+  // 4. write the title, then each flower and its caption, alternately a little left and right, as
+  //    if laid down by hand;
+  // 5. turn the canvas into a PNG file (a "Blob" is a chunk of file data).
 
   // The whole album as one tall PNG, laid out like the stream: newest first,
   // on the paper strip, one art px drawn as EXPORT_PX image px. Resolves to a Blob.
@@ -332,6 +411,8 @@ export class Album {
     const tileH = Math.round((EXPORT_W * strip.naturalHeight) / strip.naturalWidth);
     for (let y = 0; y < height; y += tileH) ctx.drawImage(strip, 0, y, EXPORT_W, tileH);
 
+    // text(...) writes a line of words with the spray filter from index.html, centred on x.
+
     // the words get the same sprayed edge as on screen, where the browser can
     const text = (str, font, color, x, y) => {
       ctx.save();
@@ -366,6 +447,9 @@ export class Album {
       c.toBlob((b) => (b ? resolve(b) : reject(new Error('could not make the png'))), 'image/png'),
     );
   }
+
+  // downloadPng(): make the PNG, then start a download: create a temporary invisible link to it,
+  // click it, remove it, and a second later free the memory.
 
   // Export the album and hand it to the browser as a download.
   async downloadPng() {

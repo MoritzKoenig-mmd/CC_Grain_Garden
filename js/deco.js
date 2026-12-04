@@ -1,3 +1,9 @@
+// WHAT THIS FILE IS: deco.js paints the album's paper: a white sheet with a grainy edge, and a
+// hand drawn yellow line running all the way round it, with a gap and two little curls at the top
+// for the word "album". Because the album grows longer with every kept flower, this can't be a
+// fixed picture: code generates it to fit the paper's current size, every time that size changes.
+// Everything comes from a fixed seed, so for the same size it looks the same every time.
+
 // The album's paper and its frame: one yellow line drawn by hand all the way
 // round the paper (after the Figma frame MMD_CC, node 161:36), and the paper's
 // own edge following it, so the sheet swells and dips with the line. The line
@@ -16,6 +22,10 @@ import { sprayLine, bufferToImage } from './brush.js';
 import { toRgbTable } from './config.js';
 import { mulberry32 } from './noise.js';
 
+// Fixed values: the line's colour, the paper's colour, the line's brush radius (in drawing
+// pixels), the seed, the height of each canvas tile (a very long album is painted as a stack of
+// canvases, since browsers limit how big one canvas can be), the spacing of points along the
+// line, and the size of the paper strip's grain.
 const COLOR = '#ffd000'; // the garden's yellow
 const PAPER = '#ffffff';
 const RADIUS = 3.5; // art px: the line's brush, between the two smaller flower brushes
@@ -23,6 +33,10 @@ const SEED = 1611;
 const TILE = 1024; // px: everything is painted in canvases this tall, stacked
 const STEP = 2; // css px between the points laid along the line
 const STRIP = 244; // the paper strip's width in its own px, at its one-column size of 460 css px
+
+// noise1(seed): smooth random wandering along a line (one dimensional value noise, see noise.js):
+// random values at whole numbers, smoothly blended in between. Used to make the line wobble like
+// a hand.
 
 // Smooth 1-d noise in -1..1, the same for a seed every time.
 function noise1(seed) {
@@ -37,12 +51,19 @@ function noise1(seed) {
   };
 }
 
+// hash(x, y, seed): a random looking number for any pixel position, always the same for the same
+// position. Unlike a sequence of random numbers, it doesn't matter in which order pixels ask, so
+// two tiles painted separately still match at their seam.
+
 // A number in 0..1 for a pixel, the same every time (so tiles meet without a seam).
 function hash(x, y, seed) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+
+// noise2: smooth two dimensional noise built from hash(), used to make the paper's edge
+// irregular.
 
 // Smooth 2-d value noise in 0..1 on a lattice `cell` px apart, built from hash().
 function noise2(x, y, cell, seed) {
@@ -61,6 +82,10 @@ function noise2(x, y, cell, seed) {
   return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
 }
 
+// curl(end, dir, size): a little spiral. Starting at the end of the line it winds 410 degrees
+// round a centre just above, while its radius shrinks to 38% and the brush thins, like a pen
+// flourish.
+
 // A curl the line rolls into at one end of the gap: it arrives at `end`
 // heading towards the word and winds up and round itself above the line.
 // `dir` is +1 at the left end (heading right) and -1 at the right end.
@@ -78,6 +103,13 @@ function curl(end, dir, size) {
   }
   return pts;
 }
+
+// layOut(width, height, title) works out the shape of everything for a given paper size: choose
+// sizes (how deep the grainy edge is, how far the line wanders, how round the corners are) in
+// proportion to the paper's width, within limits; trace the line's basic path as straight sides
+// and quarter circle corners ("legs"), clockwise from the right end of the title's gap round to
+// its left end; add wobble (slow waves plus a fine tremble) that fades out near the gap; add the
+// two curls; and define cover(x, y), how much paper there is at any point.
 
 // The shape of it all for a paper `width` × `height` css px, with the title's
 // box { x, y, w, h } (css px, from the paper's top left).
@@ -101,6 +133,9 @@ function layOut(width, height, title) {
   const L = side;
   const R = width - side;
 
+  // Each "leg" knows its length and gives the point at any fraction t along it. Together they
+  // trace the rounded rectangle.
+
   // the line's path: from the gap's right end, round the paper, to its left end
   const legs = [];
   const straight = (x0, y0, x1, y1) =>
@@ -119,12 +154,16 @@ function layOut(width, height, title) {
   straight(L, bottom - round, L, top + round);
   arc(L + round, top + round, Math.PI);
   straight(L + round, top, mid - half, top);
+  // Record where each leg starts along the whole path, and the total length, so any distance
+  // along the line can be turned into a point.
   let past = 0;
   for (const leg of legs) {
     leg.from = past;
     past += leg.len;
   }
   const total = past;
+
+  // shift(s): how far the line is pushed in or out at distance s along it.
 
   // How far the line is pushed into (+) or out of (-) the plain rounded shape
   // at `s` css px along it: slow waves, like a hand that wanders a little, with
@@ -138,6 +177,10 @@ function layOut(width, height, title) {
     const ease = Math.min(1, Math.min(s, total - s) / 90);
     return ease * ease * (3 - 2 * ease) * (sway * wave(s / 210) + 1.6 * tremble(s / 36));
   };
+
+  // Sample the path every 2 pixels, then push each point sideways (at right angles to the path,
+  // using its neighbours to find the direction) by the shift. "w" varies the brush pressure along
+  // the line.
 
   // the line itself
   const n = Math.max(2, Math.ceil(total / STEP));
@@ -157,6 +200,9 @@ function layOut(width, height, title) {
   });
   const size = Math.min(15, Math.max(9, title.h * 0.42));
   const line = [...curl([mid + half, top], -1, size).reverse(), ...pts, ...curl([mid - half, top], 1, size)];
+
+  // where(x, y): for any point, how far it is outside the plain rounded shape and which part of
+  // the line is nearest, so the paper's edge can follow the line's wobbles.
 
   // For a point of the paper: how far outside the plain rounded shape it is
   // (css px, negative inside), how far along the line its nearest point is
@@ -193,6 +239,9 @@ function layOut(width, height, title) {
     return [top - y, -1, 1];
   };
 
+  // cover(x, y, ...): 1 well inside the paper, 0 outside it, and a smooth fade across the grainy
+  // edge (wobbled by noise2), which then decides at random whether each paper pixel is there.
+
   // How much of the paper there is at a point: 1 solid, 0 none, grain between.
   // (gx, gy) is the paper pixel, for the noise that keeps the edge hand-sprayed.
   const cover = (x, y, gx, gy) => {
@@ -207,6 +256,13 @@ function layOut(width, height, title) {
 
   return { line, cover, paperPx: sheet / STRIP };
 }
+
+// drawFrame(box, ...): paint it all. stack(...) paints a tall picture as a stack of canvas tiles
+// (each up to 1024 pixels tall), placed one under another inside the box. First the paper, at the
+// strip's grain: each pixel is painted if cover says so (at random in the grainy zone). Then the
+// line, at the flowers' grain, with the same spray brush as the flowers. Each segment of the line
+// gets its own seed, so a segment crossing two tiles sprays the same specks into both. Finally
+// the box's old canvases are replaced by the new ones.
 
 // Paint into `box` (an element over the paper) the paper and its frame for a
 // paper `width` × `height` css px, with the title's box, one of the album's
